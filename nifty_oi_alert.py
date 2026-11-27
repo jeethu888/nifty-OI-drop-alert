@@ -1,16 +1,10 @@
 """
-Nifty OI drop alert -> Telegram
+Nifty OI alert (drops AND increases) -> Telegram
 
 Polls the NSE option chain, compares OI with a snapshot from LOOKBACK_MIN
 minutes ago, and alerts on:
-  1. Total CE / PE OI drop (nearest expiry)
-  2. Per-strike OI drop near ATM
-
-Setup:
-  pip install requests
-  export TG_TOKEN="your_bot_token"
-  export TG_CHAT_ID="your_chat_id"
-  python nifty_oi_alert.py
+  1. Total CE / PE OI drop or rise (nearest expiry)
+  2. Per-strike OI drop or rise near ATM
 """
 import os
 import time
@@ -22,14 +16,16 @@ import requests
 
 # ---------- settings ----------
 SYMBOL = "NIFTY"
-POLL_SEC = 60            # how often to fetch
-LOOKBACK_MIN = 15        # compare with snapshot this many minutes ago
-TOTAL_DROP_PCT = 3.0     # alert if total CE or PE OI falls by this %
-STRIKE_DROP_PCT = 15.0   # alert if a strike's OI falls by this %
-STRIKES_AROUND_ATM = 8   # strikes each side of ATM to watch
-MIN_STRIKE_OI = 500_000  # ignore thin strikes (contracts, not lots)
-COOLDOWN_MIN = 15        # don't repeat the same alert within this time
-SKIP_LAST_MIN = 15       # ignore the final minutes (squaring-off noise)
+POLL_SEC = 60             # how often to fetch
+LOOKBACK_MIN = 15         # compare with snapshot this many minutes ago
+TOTAL_DROP_PCT = 3.0      # alert if total CE or PE OI falls by this %
+TOTAL_RISE_PCT = 3.0      # alert if total CE or PE OI rises by this %
+STRIKE_DROP_PCT = 15.0    # alert if a strike's OI falls by this %
+STRIKE_RISE_PCT = 25.0    # alert if a strike's OI rises by this %
+STRIKES_AROUND_ATM = 8    # strikes each side of ATM to watch
+MIN_STRIKE_OI = 500_000   # ignore thin strikes (contracts, not lots)
+COOLDOWN_MIN = 15         # don't repeat the same alert within this time
+SKIP_LAST_MIN = 15        # ignore the final minutes (squaring-off noise)
 
 MAX_RUN_MIN = int(os.environ.get("MAX_RUN_MIN", "0"))  # 0 = run forever
 
@@ -127,16 +123,21 @@ def check(old: dict, new: dict, now: float) -> None:
     alerts = []
     spot = new["spot"]
 
-    # 1. total OI
+    # 1. total OI (drop or rise)
     for side, key in (("CE", "ce_total"), ("PE", "pe_total")):
         chg = pct(old[key], new[key])
-        if chg <= -TOTAL_DROP_PCT and should_send(f"total-{side}", now):
+        if chg <= -TOTAL_DROP_PCT and should_send(f"total-{side}-down", now):
             alerts.append(
-                f"Total {side} OI down {chg:.1f}% in ~{LOOKBACK_MIN} min "
+                f"DROP: Total {side} OI down {chg:.1f}% in ~{LOOKBACK_MIN} min "
+                f"({old[key]:,} -> {new[key]:,})"
+            )
+        elif chg >= TOTAL_RISE_PCT and should_send(f"total-{side}-up", now):
+            alerts.append(
+                f"SPIKE: Total {side} OI up {chg:.1f}% in ~{LOOKBACK_MIN} min "
                 f"({old[key]:,} -> {new[key]:,})"
             )
 
-    # 2. strikes near ATM
+    # 2. strikes near ATM (drop or rise)
     atm = min(new["strikes"], key=lambda k: abs(k - spot))
     ks = sorted(new["strikes"])
     i = ks.index(atm)
@@ -151,18 +152,20 @@ def check(old: dict, new: dict, now: float) -> None:
             if o < MIN_STRIKE_OI:
                 continue
             chg = pct(o, n)
-            if chg <= -STRIKE_DROP_PCT and should_send(f"{k}-{side}", now):
-                alerts.append(f"{k} {side} OI down {chg:.1f}% ({o:,} -> {n:,})")
+            if chg <= -STRIKE_DROP_PCT and should_send(f"{k}-{side}-down", now):
+                alerts.append(f"DROP: {k} {side} OI down {chg:.1f}% ({o:,} -> {n:,})")
+            elif chg >= STRIKE_RISE_PCT and should_send(f"{k}-{side}-up", now):
+                alerts.append(f"SPIKE: {k} {side} OI up {chg:.1f}% ({o:,} -> {n:,})")
 
     if alerts:
         price_move = pct(old["spot"], spot)
         msg = (
-            f"NIFTY OI DROP ALERT\n"
+            f"NIFTY OI ALERT\n"
             f"Spot {spot:,.1f} ({price_move:+.2f}% vs {LOOKBACK_MIN} min ago)\n"
             f"Expiry {new['expiry']}\n\n" + "\n".join(alerts)
         )
         tg(msg)
-        print(msg)
+        print(msg, flush=True)
 
 
 def main() -> None:
@@ -179,6 +182,8 @@ def main() -> None:
             continue
         try:
             snap = build_snapshot(fetch_chain())
+            print("ok: fetched OI", now_dt.strftime("%H:%M:%S"),
+                  "spot", snap["spot"], flush=True)
             now = time.time()
             history.append((now, snap))
 
@@ -192,10 +197,9 @@ def main() -> None:
             if now - old_ts >= (LOOKBACK_MIN - 2) * 60:
                 check(old, snap, now)
         except Exception as e:  # keep running on NSE hiccups
-            print("error:", e)
+            print("error:", e, flush=True)
         time.sleep(POLL_SEC)
 
 
 if __name__ == "__main__":
     main()
-      
