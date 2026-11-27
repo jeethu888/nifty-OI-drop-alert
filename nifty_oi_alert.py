@@ -27,6 +27,11 @@ MIN_STRIKE_OI = 500_000   # ignore thin strikes (contracts, not lots)
 COOLDOWN_MIN = 15         # don't repeat the same alert within this time
 SKIP_LAST_MIN = 15        # ignore the final minutes (squaring-off noise)
 
+# Set True for a one-time NSE connection test (works on weekends too).
+# It fetches once, sends the result to Telegram, then exits.
+# Set back to False for normal use.
+TEST_MODE = True
+
 MAX_RUN_MIN = int(os.environ.get("MAX_RUN_MIN", "0"))  # 0 = run forever
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -168,7 +173,25 @@ def check(old: dict, new: dict, now: float) -> None:
         print(msg, flush=True)
 
 
+def run_test() -> None:
+    try:
+        snap = build_snapshot(fetch_chain())
+        msg = (
+            f"TEST OK: NSE data fetched.\n"
+            f"Spot {snap['spot']:,.1f}, expiry {snap['expiry']}\n"
+            f"Total CE OI {snap['ce_total']:,}, PE OI {snap['pe_total']:,}\n"
+            f"(Last available data; market may be closed.)"
+        )
+    except Exception as e:
+        msg = f"TEST FAILED: {e}"
+    print(msg, flush=True)
+    tg(msg)
+
+
 def main() -> None:
+    if TEST_MODE:
+        run_test()
+        return
     tg(f"{SYMBOL} OI alert started")
     started = time.time()
     while True:
