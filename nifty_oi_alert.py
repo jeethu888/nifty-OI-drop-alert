@@ -156,6 +156,41 @@ def login_with_code(code: str) -> bool:
     # Do not depend on the failing legacy refresh-token endpoint.
     access_token = str(j["access_token"]).strip()
     last_token_time = time.time()
+
+    # Validate the refresh token returned by this same successful auth exchange.
+    # If FYERS accepts it, deliver it only to the user's configured private Telegram
+    # chat so it can be saved as the GitHub Actions secret for future scheduled runs.
+    new_refresh = str(j.get("refresh_token") or "").strip()
+    if new_refresh:
+        try:
+            rr = requests.post(
+                f"{API}/api/v3/validate-refresh-token",
+                json={"grant_type": "refresh_token", "appIdHash": app_hash(),
+                      "refresh_token": new_refresh, "pin": PIN},
+                timeout=15,
+            )
+            try:
+                rj = rr.json()
+            except ValueError:
+                rj = {}
+            if rj.get("s") == "ok" and rj.get("access_token"):
+                tg("FYERS refresh-token test PASSED. Save the refresh token below "
+                   "as the GitHub Actions secret FYERS_REFRESH_TOKEN:\\n" + new_refresh)
+                print("FYERS refresh-token test PASSED; token sent to configured Telegram chat.")
+            else:
+                tg("FYERS login and direct access token succeeded, but the refresh-token "
+                   "test failed. Future scheduled runs are not yet authenticated. "
+                   f"FYERS code: {rj.get('code', 'unknown')}; "
+                   f"message: {rj.get('message', 'no refresh-token acceptance')}")
+                print("FYERS refresh-token test FAILED; response details sent without token.")
+        except requests.RequestException as e:
+            tg(f"FYERS login succeeded, but refresh-token validation request failed: {type(e).__name__}")
+            print("FYERS refresh-token validation request failed.")
+    else:
+        tg("FYERS login succeeded, but FYERS did not return a refresh token. "
+           "This test confirms only the current-run access token.")
+        print("No refresh token returned by auth exchange.")
+
     tg("FYERS login successful. Direct access token received. "
        "Testing NIFTY option-chain access now; no token is displayed.")
     print("FYERS login successful; direct access token received (value hidden).")
