@@ -311,7 +311,7 @@ def get_access_token() -> str:
             raise RuntimeError(
                 f"Google callback token retrieval failed ({type(exc).__name__})."
             ) from None
-        if payload.get("ok") and payload.get("access_token"):
+        if (payload.get("ok") or payload.get("success")) and payload.get("access_token"):
             last_token_time = time.time()
             return str(payload["access_token"]).strip()
         # Do not fall back to an old refresh token when callback mode is
