@@ -24,7 +24,7 @@ on:
         required: false
         default: "false"
       fresh_auth_code:
-        description: "PASTE THE NEW FYERS REDIRECT URL HERE for login. Leave blank for monitoring."
+        description: "For login: paste the NEW complete FYERS redirect URL (or bare auth_code). Generate it immediately before starting this run."
         required: false
         default: ""
   schedule:
@@ -62,9 +62,9 @@ jobs:
           FYERS_PIN: ${{ secrets.FYERS_PIN }}
           FYERS_REFRESH_TOKEN: ${{ secrets.FYERS_REFRESH_TOKEN }}
           MAX_RUN_MIN: ${{ github.event.schedule == '40 3 * * 1-5' && '170' || '200' }}
-          TEST_MODE: ${{ github.event.inputs.test }}
-          AUTH_CODE: ${{ github.event.inputs.fresh_auth_code }}
-          AUTH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'monitor' }}
+          TEST_MODE: ${{ inputs.test || 'false' }}
+          AUTH_CODE: ${{ inputs.fresh_auth_code }}
+          AUTH_MODE: ${{ inputs.mode || 'monitor' }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
       - name: Upload daily FYERS OI snapshots
         if: always()
