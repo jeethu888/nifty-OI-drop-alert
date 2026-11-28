@@ -36,10 +36,12 @@ jobs:
           python-version: "3.11"
       - run: pip install requests
       - name: Show safe dispatch diagnostics
+        env:
+          CHECK_AUTH_INPUT: ${{ inputs.fresh_auth_code }}
         run: |
           echo "Run number: ${GITHUB_RUN_NUMBER}"
           echo "Run attempt: ${GITHUB_RUN_ATTEMPT}"
-          if [ -n "${{ inputs.fresh_auth_code }}" ]; then
+          if [ -n "$CHECK_AUTH_INPUT" ]; then
             echo "Fresh auth input received: YES"
           else
             echo "Fresh auth input received: NO"
