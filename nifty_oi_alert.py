@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import sys
 import time
 from collections import deque
 from datetime import datetime, time as dtime
@@ -120,7 +121,7 @@ def diagnose_code(code: str) -> str:
     return "\n".join(out)
 
 
-def login_with_code(code: str) -> None:
+def login_with_code(code: str) -> bool:
     attempt = os.environ.get("RUN_ATTEMPT", "1") or "1"
     if attempt != "1":
         msg = (f"This is a RE-RUN (attempt {attempt}). A re-run reuses the OLD "
@@ -129,8 +130,7 @@ def login_with_code(code: str) -> None:
                "and paste the new code there.")
         print(msg)
         tg(msg)
-        return
-    n_found = code.count("auth_code=")
+        return False
     code = clean_code(code)
     r = requests.post(
         f"{API}/api/v3/validate-authcode",
@@ -143,19 +143,17 @@ def login_with_code(code: str) -> None:
     except ValueError:
         j = {"raw": r.text[:200]}
     if j.get("s") != "ok":
-        msg = (f"FYERS login failed.\n"
-               f"HTTP {r.status_code}, reply: {j}\n"
-               f"auth code: length {len(code)}, starts '{code[:3]}', "
-               f"ends '{code[-6:]}', 'auth_code=' seen {n_found}x\n"
-               f"app id length {len(APP_ID)}, secret length {len(SECRET)}\n\n"
+        msg = (f"FYERS login failed (HTTP {r.status_code}). "
+               f"FYERS response: {j.get('message') or 'authentication rejected'}.\n"
                f"DIAGNOSIS\n{diagnose_code(code)}")
         print(msg)
         tg(msg)
-        return
+        return False
     refresh = j.get("refresh_token", "")
     tg("FYERS login OK. Save this as the GitHub secret "
        "FYERS_REFRESH_TOKEN (valid about 15 days):\n\n" + refresh)
     print("login ok; refresh token sent to Telegram")
+    return True
 
 
 def get_access_token() -> str:
@@ -308,7 +306,8 @@ def run_test() -> None:
 
 def main() -> None:
     if AUTH_CODE:
-        login_with_code(AUTH_CODE)
+        if not login_with_code(AUTH_CODE):
+            raise SystemExit(1)
         return
     if TEST_MODE:
         run_test()
