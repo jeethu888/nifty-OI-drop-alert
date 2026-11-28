@@ -7,7 +7,9 @@ Modes (chosen by environment variables):
   TEST_MODE=true -> fetches the option chain once, reports to Telegram, exits
   otherwise      -> watches OI during market hours and sends alerts
 """
+import base64
 import hashlib
+import json
 import os
 import time
 from collections import deque
@@ -78,6 +80,45 @@ def clean_code(raw: str) -> str:
     return "".join(raw.split())
 
 
+def _ts(t) -> str:
+    return datetime.fromtimestamp(float(t), IST).strftime("%d-%b %H:%M:%S IST")
+
+
+def diagnose_code(code: str) -> str:
+    """Decode the (readable) middle part of the auth code and say what is wrong."""
+    out = [f"fingerprint {hashlib.sha256(code.encode()).hexdigest()[:8]}"]
+    try:
+        part = code.split(".")[1]
+        part += "=" * (-len(part) % 4)
+        p = json.loads(base64.urlsafe_b64decode(part))
+    except Exception as e:
+        return "\n".join(out + [f"CANNOT DECODE: not a valid code ({e})"])
+
+    now = time.time()
+    out.append("fields: " + ", ".join(sorted(p.keys())))
+    verdicts = []
+    iat, exp = p.get("iat"), p.get("exp")
+    if iat:
+        age = int(now - float(iat))
+        out.append(f"issued {_ts(iat)} ({age}s before this run)")
+        if age > 120:
+            verdicts.append(f"TOO OLD: issued {age}s ago, Fyers allows about 120s")
+    if exp:
+        left = int(float(exp) - now)
+        out.append(f"expires {_ts(exp)} ({'EXPIRED' if left < 0 else str(left) + 's left'})")
+        if left < 0:
+            verdicts.append("EXPIRED")
+    code_app = str(p.get("app_id") or p.get("client_id") or "")
+    mine = APP_ID.split("-")[0]
+    if code_app:
+        out.append(f"code is for app '{code_app}', your FYERS_APP_ID is '{APP_ID}'")
+        if code_app != mine and code_app != APP_ID:
+            verdicts.append("WRONG APP: this code was issued for a different app")
+    out.append("VERDICT: " + ("; ".join(verdicts) if verdicts else
+                "code looks fresh and for the right app (likely already used once)"))
+    return "\n".join(out)
+
+
 def login_with_code(code: str) -> None:
     n_found = code.count("auth_code=")
     code = clean_code(code)
@@ -96,7 +137,8 @@ def login_with_code(code: str) -> None:
                f"HTTP {r.status_code}, reply: {j}\n"
                f"auth code: length {len(code)}, starts '{code[:3]}', "
                f"ends '{code[-6:]}', 'auth_code=' seen {n_found}x\n"
-               f"app id length {len(APP_ID)}, secret length {len(SECRET)}")
+               f"app id length {len(APP_ID)}, secret length {len(SECRET)}\n\n"
+               f"DIAGNOSIS\n{diagnose_code(code)}")
         print(msg)
         tg(msg)
         return
