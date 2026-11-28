@@ -104,7 +104,7 @@ def build_events(times, spot, series):
         volume_ok = len(vols) >= 10 and spot_vol.get(ts, 0) > sum(spot_vol[t] for t in vols)/len(vols)
         events.append({
             "timestamp": ts,
-            "time_ist": datetime.fromtimestamp(ts, IST).strftime("%Y-%m-%d %H:%M"),
+            "time_ist": datetime.fromtimestamp(ts + 300, IST).strftime("%Y-%m-%d %H:%M"),
             "direction": bias, "bull_votes": bulls, "bear_votes": bears,
             "trigger_count": len(keys), "trigger_keys": ",".join(keys),
             "price_confirm": price_ok, "volume_confirm": volume_ok
@@ -175,7 +175,7 @@ def main():
         "",
         f"- Window: {sessions[0]} to {sessions[-1]} ({len(sessions)} trading sessions)",
         f"- Expiries collected: {', '.join(expiries)}",
-        "- Sampling: up to five CE and five PE strikes per expiry segment; 5-minute candles; 15-minute OI lookback.",
+        "- Sampling: up to five CE and five PE strikes per expiry segment; 5-minute candles; 15-minute OI lookback. Alert time is shown at candle close (5 minutes after the candle timestamp).",
         "- Thresholds: sampled total CE/PE OI +/-3%; per-strike OI drop 15% / rise 25%.",
         "- Individual strike direction uses OI and option premium changes; aggregate direction uses sampled CE/PE OI.",
         "",
