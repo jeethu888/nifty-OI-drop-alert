@@ -466,9 +466,14 @@ def main() -> None:
     if AUTH_CODE:
         if not login_with_code(AUTH_CODE):
             raise SystemExit(1)
-        run_test()
-        return
-    if TEST_MODE:
+        if TEST_MODE:
+            run_test()
+            return
+        # A fresh interactive login provides today's access token.
+        # Continue straight into monitoring; do not depend on refresh-token validity.
+        tg("FYERS daily login successful. Starting today's NIFTY OI monitoring.")
+        print("Daily login accepted; starting live OI monitoring.", flush=True)
+    elif TEST_MODE:
         run_test()
         return
 
