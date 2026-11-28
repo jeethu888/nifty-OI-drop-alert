@@ -306,22 +306,12 @@ def run_test() -> None:
 
 
 def main() -> None:
-    if AUTH_MODE == "login":
-        if not AUTH_CODE:
-            msg = ("LOGIN MODE ERROR: GitHub did not pass an auth code to the script. "
-                   "No refresh-token fallback was attempted. Open Actions > Nifty OI alert > "
-                   "Run workflow, select mode=login, enter the fresh code, and start a NEW run.")
-            print(msg, flush=True)
-            tg(msg)
-            raise SystemExit(1)
+    # A supplied auth code always takes priority over monitor mode.
+    # GitHub's mobile form may leave the optional mode input at its default.
+    if AUTH_CODE:
         if not login_with_code(AUTH_CODE):
             raise SystemExit(1)
         return
-    if AUTH_CODE:
-        msg = "CONFIGURATION ERROR: auth_code was supplied but mode is not login. No login attempted."
-        print(msg, flush=True)
-        tg(msg)
-        raise SystemExit(1)
     if TEST_MODE:
         run_test()
         return
