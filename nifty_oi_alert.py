@@ -177,23 +177,27 @@ def refresh_token_diagnostics() -> str:
            f"PIN present: {'YES' if PIN else 'NO'}"]
     if not REFRESH:
         out.append("token format diagnostic: token is empty")
-        return "\\n".join(out)
+        return "\n".join(out)
 
     parts = REFRESH.split(".")
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
     out.append(f"JWT section count: {len(parts)}")
+    out.append("token contains whitespace: " + ("YES" if any(ch.isspace() for ch in REFRESH) else "NO"))
+    out.append("token has surrounding quote marks: " +
+               ("YES" if REFRESH.startswith(('"', "'")) or REFRESH.endswith(('"', "'")) else "NO"))
     if len(parts) == 3:
         out.append("JWT section lengths: " + ", ".join(str(len(part)) for part in parts))
-        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
-        valid = [all(ch in alphabet for ch in part) for part in parts]
-        out.append("JWT sections use base64url characters: " +
-                   ( "YES" if all(valid) else "NO"))
         mods = [len(part) % 4 for part in parts]
-        out.append("JWT section length remainders (mod 4): " +
-                   ", ".join(str(value) for value in mods))
+        out.append("JWT section length remainders (mod 4): " + ", ".join(str(value) for value in mods))
+        invalid_counts = [sum(1 for ch in part if ch not in alphabet) for part in parts]
+        out.append("non-base64url character counts by section: " + ", ".join(str(n) for n in invalid_counts))
+        unusual = sorted({ord(ch) for ch in REFRESH if ch not in alphabet and ch != "."})
+        out.append("non-base64url character code points (metadata only): " +
+                   (", ".join(str(n) for n in unusual) if unusual else "none"))
         if any(value == 1 for value in mods):
             out.append("JWT shape check: INVALID section length")
-        elif not all(valid):
-            out.append("JWT shape check: INVALID characters (possible quotes, spaces, or truncation)")
+        elif any(invalid_counts):
+            out.append("JWT shape check: INVALID characters")
         else:
             out.append("JWT shape check: base64url-compatible")
             try:
@@ -211,11 +215,8 @@ def refresh_token_diagnostics() -> str:
             except Exception as e:
                 out.append(f"JWT payload decode: {type(e).__name__}: {e}")
     else:
-        out.append("JWT shape check: expected exactly 3 sections for a JWT; token may be opaque or incomplete")
-        out.append("token contains whitespace: " + ("YES" if any(ch.isspace() for ch in REFRESH) else "NO"))
-        out.append("token has surrounding quote marks: " +
-                   ("YES" if (REFRESH.startswith(('"', "'")) or REFRESH.endswith(('"', "'"))) else "NO"))
-    return "\\n".join(out)
+        out.append("JWT shape check: not a 3-section JWT; may be opaque or incomplete")
+    return "\n".join(out)
 
 def get_access_token() -> str:
     global last_token_time
