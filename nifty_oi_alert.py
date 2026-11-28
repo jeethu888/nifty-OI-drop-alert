@@ -48,6 +48,9 @@ APP_ID = os.environ.get("FYERS_APP_ID", "").strip()
 SECRET = os.environ.get("FYERS_SECRET", "").strip()
 PIN = os.environ.get("FYERS_PIN", "").strip()
 REFRESH = os.environ.get("FYERS_REFRESH_TOKEN", "").strip()
+CALLBACK_URL = os.environ.get("CALLBACK_URL", "").strip()
+CALLBACK_SHARED_SECRET = os.environ.get("CALLBACK_SHARED_SECRET", "").strip()
+CALLBACK_TOKEN_ID = os.environ.get("CALLBACK_TOKEN_ID", "").strip()
 
 history = deque()        # (timestamp, snapshot)
 last_alert = {}          # key -> timestamp
@@ -289,6 +292,52 @@ def get_access_token() -> str:
                f"FYERS code {j.get('code', 'unknown')}): "
                f"{j.get('message') or 'authentication rejected'}\\n"
                f"SAFE DIAGNOSTICS\n{refresh_token_diagnostics()}")
+        raise RuntimeError(msg)
+def get_access_token() -> str:
+    global last_token_time
+    # Prefer the short-lived access token delivered securely by the Google
+    # Apps Script callback. The token itself is never a workflow input/log.
+    if CALLBACK_URL and CALLBACK_SHARED_SECRET:
+        try:
+            response = requests.post(
+                CALLBACK_URL,
+                json={"action": "get_token",
+                      "token_id": CALLBACK_TOKEN_ID,
+                      "secret": CALLBACK_SHARED_SECRET},
+                timeout=20,
+            )
+            payload = response.json()
+        except (requests.RequestException, ValueError) as exc:
+            raise RuntimeError(
+                f"Google callback token retrieval failed ({type(exc).__name__})."
+            ) from None
+        if payload.get("ok") and payload.get("access_token"):
+            last_token_time = time.time()
+            return str(payload["access_token"]).strip()
+        # Do not fall back to an old refresh token when callback mode is
+        # configured; it can hide a missing/expired daily login.
+        raise RuntimeError(
+            "No valid FYERS access token is stored for today. "
+            "Open the Google FYERS login link and approve today's login. "
+            + str(payload.get("error", "Callback token unavailable."))
+        )
+
+    r = requests.post(
+        f"{API}/api/v3/validate-refresh-token",
+        json={"grant_type": "refresh_token", "appIdHash": app_hash(),
+              "refresh_token": REFRESH, "pin": PIN},
+        timeout=15,
+    )
+    try:
+        j = r.json()
+    except ValueError:
+        j = {"message": "non-JSON response", "body_type": "non-json"}
+    last_token_time = time.time()
+    if j.get("s") != "ok" or not j.get("access_token"):
+        msg = (f"token refresh failed (HTTP {r.status_code}, "
+               f"FYERS code {j.get('code', 'unknown')}): "
+               f"{j.get('message') or 'authentication rejected'}\\n"
+               f"SAFE DIAGNOSTICS\\n{refresh_token_diagnostics()}")
         raise RuntimeError(msg)
     return j["access_token"]
 
