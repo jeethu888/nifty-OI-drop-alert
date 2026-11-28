@@ -462,7 +462,17 @@ def run_test() -> None:
 
 def main() -> None:
     # A supplied auth code always takes priority over monitor mode.
-    # GitHub's mobile form may leave the optional mode input at its default.
+    # Never fall back to the saved refresh token when the user explicitly
+    # selected login but GitHub failed to pass the fresh authorization code.
+    if AUTH_MODE == "login" and not AUTH_CODE:
+        msg = ("LOGIN MODE SELECTED BUT NO FRESH AUTH CODE REACHED PYTHON. "
+               "The workflow input was empty or not mapped. Start a NEW run "
+               "and paste the complete FYERS redirect URL into fresh_auth_code. "
+               "No saved refresh token will be attempted.")
+        print(msg, flush=True)
+        tg(msg)
+        raise SystemExit(2)
+
     if AUTH_CODE:
         if not login_with_code(AUTH_CODE):
             raise SystemExit(1)
