@@ -120,10 +120,20 @@ def group_sessions(sessions, expiries):
 
 
 def parse_symbol(symbol):
-    match = re.search(r"(\d+)(CE|PE)$", symbol)
+    # FYERS option symbols contain an expiry code before the strike:
+    # weekly:  NSE:NIFTY26N0325700CE  -> 25700 CE
+    # monthly: NSE:NIFTY26NOV25700CE -> 25700 CE
+    # Strip the expiry prefix first; the old trailing-digits regex incorrectly
+    # treated the year/month/day as part of the strike.
+    text = str(symbol).split(":")[-1]
+    if not text.startswith("NIFTY"):
+        return None
+    body = text[len("NIFTY"):]
+    match = re.fullmatch(r"(?:\d{2}[A-Z]\d{2}|\d{2}[A-Z]{3})(\d+(?:\.\d+)?)(CE|PE)", body)
     if not match:
         return None
-    return int(match.group(1)), match.group(2)
+    strike = float(match.group(1))
+    return strike, match.group(2)
 
 
 def contract_symbols_for_expiry(token, expiry):
@@ -181,8 +191,9 @@ def choose_five_strikes(symbols, spot_candles):
     selected.sort()
     contracts = {}
     for strike in selected:
-        contracts[f"{strike}CE"] = by_key[(strike, "CE")]
-        contracts[f"{strike}PE"] = by_key[(strike, "PE")]
+        strike_label = str(int(strike)) if float(strike).is_integer() else str(strike)
+        contracts[f"{strike_label}CE"] = by_key[(strike, "CE")]
+        contracts[f"{strike_label}PE"] = by_key[(strike, "PE")]
     return reference_spot, selected, contracts
 
 
@@ -242,6 +253,13 @@ def main():
         raise RuntimeError(f"FYERS did not return option symbols for expiry {expiry}.")
 
     reference_spot, strikes, selected_contracts = choose_five_strikes(symbols, spot_for_group)
+    if any(abs(float(k) - reference_spot) / reference_spot > 0.12 for k in strikes):
+        raise RuntimeError(
+            f"Parsed option strikes {strikes} are more than 12% from reference spot "
+            f"{reference_spot:.1f}; refusing to spend the FYERS daily history quota. "
+            f"Sample returned symbols: {symbols[:8]}"
+        )
+    print("Selected exact FYERS symbols:", json.dumps(selected_contracts, sort_keys=True))
     batch_day = datetime.now(IST).date().isoformat()
     guard_path = DATA_DIR / "last_batch_date.txt"
     if guard_path.exists() and guard_path.read_text(encoding="utf-8").strip() == batch_day:
