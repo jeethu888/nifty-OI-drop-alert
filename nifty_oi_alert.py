@@ -102,7 +102,8 @@ def diagnose_code(code: str) -> str:
         age = int(now - float(iat))
         out.append(f"issued {_ts(iat)} ({age}s before this run)")
         if age > 120:
-            verdicts.append(f"TOO OLD: issued {age}s ago, Fyers allows about 120s")
+            verdicts.append(f"OLD CODE: issued {age}s ago (a Fyers reply says "
+                            "codes last ~2 min; the code's own expiry is longer)")
     if exp:
         left = int(float(exp) - now)
         out.append(f"expires {_ts(exp)} ({'EXPIRED' if left < 0 else str(left) + 's left'})")
@@ -120,6 +121,15 @@ def diagnose_code(code: str) -> str:
 
 
 def login_with_code(code: str) -> None:
+    attempt = os.environ.get("RUN_ATTEMPT", "1") or "1"
+    if attempt != "1":
+        msg = (f"This is a RE-RUN (attempt {attempt}). A re-run reuses the OLD "
+               "auth_code from the first run, so it can never work. Do NOT "
+               "use Re-run: go to Actions > Nifty OI alert > Run workflow "
+               "and paste the new code there.")
+        print(msg)
+        tg(msg)
+        return
     n_found = code.count("auth_code=")
     code = clean_code(code)
     r = requests.post(
@@ -342,4 +352,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-  
+    
