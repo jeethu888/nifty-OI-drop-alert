@@ -5,7 +5,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 IST = ZoneInfo("Asia/Kolkata")
-DATA_DIR = Path("backtest_data")
+DATA_DIR = Path(os.environ.get("BACKTEST_DATA_DIR", "backtest_data"))
 OUT_DIR = Path("backtest_results")
 OUT_DIR.mkdir(exist_ok=True)
 HORIZONS = (5, 15, 30)
