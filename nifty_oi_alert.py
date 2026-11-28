@@ -123,6 +123,7 @@ def diagnose_code(code: str) -> str:
 
 
 def login_with_code(code: str) -> bool:
+    global access_token
     attempt = os.environ.get("RUN_ATTEMPT", "1") or "1"
     if attempt != "1":
         msg = (f"This is a RE-RUN (attempt {attempt}). A re-run reuses the OLD "
@@ -143,29 +144,24 @@ def login_with_code(code: str) -> bool:
         j = r.json()
     except ValueError:
         j = {"raw": r.text[:200]}
-    if j.get("s") != "ok":
+    if j.get("s") != "ok" or not j.get("access_token"):
         msg = (f"FYERS login failed (HTTP {r.status_code}). "
-               f"FYERS response: {j.get('message') or 'authentication rejected'}.\n"
-               f"DIAGNOSIS\n{diagnose_code(code)}")
+               f"FYERS response: {j.get('message') or 'access token missing'}.
+"
+               f"DIAGNOSIS
+{diagnose_code(code)}")
         print(msg)
         tg(msg)
         return False
-    refresh = str(j.get("refresh_token", "")).strip()
-    parts = refresh.split(".")
-    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
-    jwt_shape_ok = (len(parts) == 3 and
-                    all(part and len(part) % 4 != 1 and
-                        all(ch in alphabet for ch in part) for part in parts))
-    fingerprint = hashlib.sha256(refresh.encode()).hexdigest()[:8] if refresh else "none"
-    shape_note = ("JWT shape: OK" if jwt_shape_ok else
-                  "WARNING: returned token does not have a valid 3-part JWT shape")
-    tg("FYERS login OK. Save this as the GitHub secret "
-       "FYERS_REFRESH_TOKEN.\n"
-       f"Token length: {len(refresh)} | fingerprint: {fingerprint}\n"
-       f"{shape_note}\n\n" + refresh)
-    print(f"login ok; refresh token sent to Telegram; length={len(refresh)} fingerprint={fingerprint}; jwt_shape_ok={jwt_shape_ok}")
-    return True
 
+    # Use the access token returned directly by the documented auth-code flow.
+    # Do not depend on the failing legacy refresh-token endpoint.
+    access_token = str(j["access_token"]).strip()
+    last_token_time = time.time()
+    tg("FYERS login successful. Direct access token received. "
+       "Testing NIFTY option-chain access now; no token is displayed.")
+    print("FYERS login successful; direct access token received (value hidden).")
+    return True
 
 def refresh_token_diagnostics() -> str:
     """Report safe token-shape metadata only; never print token contents or PIN."""
@@ -379,6 +375,7 @@ def main() -> None:
     if AUTH_CODE:
         if not login_with_code(AUTH_CODE):
             raise SystemExit(1)
+        run_test()
         return
     if TEST_MODE:
         run_test()
