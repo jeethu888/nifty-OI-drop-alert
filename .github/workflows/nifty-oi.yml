@@ -3,6 +3,14 @@ name: Nifty OI alert
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "Choose login to save a new FYERS refresh token, or monitor to watch OI"
+        type: choice
+        options:
+          - monitor
+          - login
+        required: true
+        default: monitor
       test:
         description: "Test once and exit (true/false)"
         required: false
@@ -37,3 +45,4 @@ jobs:
           MAX_RUN_MIN: "185"
           TEST_MODE: ${{ github.event.inputs.test }}
           AUTH_CODE: ${{ github.event.inputs.auth_code }}
+          AUTH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'monitor' }}
