@@ -95,10 +95,13 @@ def fetch_spot_history(token):
 
 
 def get_expiries(token, start_date, end_date):
-    end_plus = (date.fromisoformat(end_date) + timedelta(days=14)).isoformat()
+    # The expiry-dates endpoint is queried only through the last completed
+    # trading session. The current active expiry is added separately from
+    # the live option-chain response, so requesting future dates is unnecessary
+    # and can be rejected by FYERS with HTTP 422 / code -50.
     payload = api_get("/data/history/fno/expired/expiry-dates", token, {
         "symbol": UNDERLYING, "range_from": start_date,
-        "range_to": end_plus, "date_format": "1"
+        "range_to": end_date, "date_format": "1"
     })
     dates = (payload.get("data") or {}).get("expiry_dates", {}).get("options", [])
     dates = sorted({str(x)[:10] for x in dates})
