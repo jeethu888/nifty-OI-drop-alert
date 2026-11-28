@@ -210,7 +210,13 @@ def fetch_contract_history(token, symbol, expiry, start_date, end_date, is_expir
             "symbol": symbol, "resolution": "5", "date_format": "1",
             "range_from": start_date, "range_to": end_date, "oi_flag": "1"
         }
-    payload = api_get(path, token, params)
+    try:
+        payload = api_get(path, token, params)
+    except RuntimeError as exc:
+        raise RuntimeError(
+            f"Historical request rejected for contract {symbol}, expiry {expiry}, "
+            f"range {start_date} to {end_date}: {exc}"
+        ) from exc
     return {
         "symbol": symbol,
         "status": payload.get("s", "unknown"),
