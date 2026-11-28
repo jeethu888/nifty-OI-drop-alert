@@ -86,11 +86,16 @@ def login_with_code(code: str) -> None:
               "appIdHash": app_hash(), "code": code},
         timeout=15,
     )
-    j = r.json()
+    try:
+        j = r.json()
+    except ValueError:
+        j = {"raw": r.text[:200]}
     if j.get("s") != "ok":
-        msg = (f"FYERS login failed: {j.get('message') or j}\n"
-               f"(code length {len(code)}, starts '{code[:3]}', "
-               f"ends '{code[-3:]}')")
+        msg = (f"FYERS login failed.\n"
+               f"HTTP {r.status_code}, reply: {j}\n"
+               f"auth code: length {len(code)}, starts '{code[:3]}', "
+               f"ends '{code[-3:]}'\n"
+               f"app id length {len(APP_ID)}, secret length {len(SECRET)}")
         print(msg)
         tg(msg)
         return
@@ -294,4 +299,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-      
+  
