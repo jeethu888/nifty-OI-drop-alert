@@ -46,10 +46,7 @@ CHAT_ID = os.environ.get("TG_CHAT_ID", "")
 APP_ID = os.environ.get("FYERS_APP_ID", "").strip()
 SECRET = os.environ.get("FYERS_SECRET", "").strip()
 PIN = os.environ.get("FYERS_PIN", "").strip()
-# FYERS JWTs use base64url characters and must not contain whitespace.
-# Remove accidental spaces/newlines introduced by copying a token across lines.
-REFRESH_RAW = os.environ.get("FYERS_REFRESH_TOKEN", "")
-REFRESH = "".join(REFRESH_RAW.split())
+REFRESH = os.environ.get("FYERS_REFRESH_TOKEN", "").strip()
 
 history = deque()        # (timestamp, snapshot)
 last_alert = {}          # key -> timestamp
