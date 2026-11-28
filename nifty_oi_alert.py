@@ -22,7 +22,7 @@ import requests
 # ---------- settings ----------
 SYMBOL = "NSE:NIFTY50-INDEX"
 STRIKECOUNT = 20          # strikes each side of ATM to request (max 50)
-POLL_SEC = 60             # how often to fetch
+POLL_SEC = 300            # one persistent snapshot every five minutes
 LOOKBACK_MIN = 15         # compare with snapshot this many minutes ago
 TOTAL_DROP_PCT = 3.0      # alert if total CE or PE OI falls by this %
 TOTAL_RISE_PCT = 3.0      # alert if total CE or PE OI rises by this %
@@ -327,6 +327,25 @@ def build_snapshot(data: dict) -> dict:
             "pe_total": pe_total, "strikes": strikes}
 
 
+def save_snapshot(data: dict, snap: dict) -> None:
+    """Append a complete FYERS option-chain snapshot to the current IST day."""
+    from pathlib import Path
+    now = datetime.now(IST)
+    folder = Path("oi_data")
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"nifty_oi_{now.date().isoformat()}.jsonl"
+    record = {
+        "timestamp_ist": now.isoformat(),
+        "underlying": SYMBOL,
+        "spot": snap.get("spot"),
+        "expiry": snap.get("expiry"),
+        "call_oi": snap.get("ce_total"),
+        "put_oi": snap.get("pe_total"),
+        "options_chain": data.get("optionsChain", []),
+    }
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(json.dumps(record, separators=(",", ":"), default=str) + "\n")
+
 def pct(old: float, new: float) -> float:
     return (new - old) / old * 100 if old else 0.0
 
@@ -427,8 +446,10 @@ def main() -> None:
             time.sleep(60)
             continue
         try:
-            snap = build_snapshot(fetch_chain())
-            print("ok: fetched OI", now_dt.strftime("%H:%M:%S"),
+            chain_data = fetch_chain()
+            snap = build_snapshot(chain_data)
+            save_snapshot(chain_data, snap)
+            print("ok: saved 5-minute FYERS OI snapshot", now_dt.strftime("%H:%M:%S"),
                   "spot", snap["spot"], flush=True)
             now = time.time()
             history.append((now, snap))
