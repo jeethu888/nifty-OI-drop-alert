@@ -28,10 +28,10 @@ jobs:
         run: pip install requests
       - name: Collect one expiry batch
         env:
-          FYERS_APP_ID: \${{ secrets.FYERS_APP_ID }}
-          FYERS_SECRET: \${{ secrets.FYERS_SECRET }}
-          AUTH_CODE: \${{ inputs.fresh_auth_code }}
-          RUN_ATTEMPT: \${{ github.run_attempt }}
+          FYERS_APP_ID: ${{ secrets.FYERS_APP_ID }}
+          FYERS_SECRET: ${{ secrets.FYERS_SECRET }}
+          AUTH_CODE: ${{ inputs.fresh_auth_code }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: python historical_oi_backtest.py
       - name: Save collected market data to repository
         if: always()
