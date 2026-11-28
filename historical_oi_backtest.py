@@ -227,6 +227,13 @@ def main():
         raise RuntimeError(f"FYERS did not return option symbols for expiry {expiry}.")
 
     reference_spot, strikes, selected_contracts = choose_five_strikes(symbols, spot_for_group)
+    batch_day = datetime.now(IST).date().isoformat()
+    guard_path = DATA_DIR / "last_batch_date.txt"
+    if guard_path.exists() and guard_path.read_text(encoding="utf-8").strip() == batch_day:
+        raise RuntimeError("One expiry batch has already been attempted today. Standard FYERS allows only 10 expired-F&O intraday requests per day; continue tomorrow.")
+    # Persist a daily guard before making contract-history calls. The workflow commits
+    # this marker even if a later data request fails, preventing accidental quota overuse.
+    guard_path.write_text(batch_day, encoding="utf-8")
     print(f"Collecting expiry {expiry}: {len(selected_contracts)} contracts; "
           f"strikes {strikes}; reference spot {reference_spot:.1f}.")
     print("Expired-F&O intraday requests used in this batch: up to 10.")
