@@ -151,25 +151,10 @@ def login_with_code(code: str) -> bool:
         tg(msg)
         return False
 
-    # FYERS authorization codes are short-lived. Check the embedded issue time
-    # before spending time on an exchange that is certain to fail when stale.
-    try:
-        payload_part = code.split(".")[1]
-        payload_part += "=" * (-len(payload_part) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload_part))
-        issued_at = float(claims.get("iat", 0) or 0)
-    except Exception:
-        issued_at = 0
-    if issued_at:
-        age = time.time() - issued_at
-        if age > 120 or age < -30:
-            msg = (f"FYERS login stopped before exchange: auth code age is "
-                   f"{int(age)} seconds; expected a code issued within the last "
-                   f"120 seconds.\nDIAGNOSIS\n{diagnose_code(code)}\n"
-                   "Create a fresh code and start a NEW workflow run; do not use Re-run.")
-            print(msg)
-            tg(msg)
-            return False
+    # Do not reject based on the JWT iat claim. FYERS is authoritative
+    # for authorization-code validity; local decoding/time assumptions can
+    # produce false "old code" errors. Keep diagnostics for troubleshooting.
+    print("FYERS auth code received; proceeding to server-side validation.")
 
     print("Auth input fingerprint/age (safe metadata only):")
     print(diagnose_code(code), flush=True)
