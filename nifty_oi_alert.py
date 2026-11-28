@@ -157,6 +157,34 @@ def login_with_code(code: str) -> bool:
     return True
 
 
+def refresh_token_diagnostics() -> str:
+    """Report safe metadata only; never print the token or PIN."""
+    out = [f"refresh token present: {'YES' if REFRESH else 'NO'}",
+           f"refresh token length: {len(REFRESH)}",
+           f"refresh token fingerprint: {hashlib.sha256(REFRESH.encode()).hexdigest()[:8] if REFRESH else 'none'}",
+           f"app ID present: {'YES' if APP_ID else 'NO'}",
+           f"app secret present: {'YES' if SECRET else 'NO'}",
+           f"PIN present: {'YES' if PIN else 'NO'}"]
+    try:
+        parts = REFRESH.split(".")
+        if len(parts) < 2:
+            raise ValueError("not a three-part JWT")
+        payload = parts[1] + "=" * (-len(parts[1]) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload))
+        out.append("token claim names: " + ", ".join(sorted(claims.keys())))
+        if claims.get("iat"):
+            out.append(f"token issued: {_ts(claims['iat'])}")
+        if claims.get("exp"):
+            left = int(float(claims["exp"]) - time.time())
+            out.append(f"token expiry: {_ts(claims['exp'])} ({left}s {'remaining' if left >= 0 else 'past'})")
+        token_app = str(claims.get("app_id") or claims.get("client_id") or "")
+        if token_app:
+            out.append(f"token app identifier matches configured app: {'YES' if token_app in (APP_ID, APP_ID.split('-')[0]) else 'NO'}")
+    except Exception as e:
+        out.append(f"token format diagnostic: {type(e).__name__}: {e}")
+    return "\\n".join(out)
+
+
 def get_access_token() -> str:
     global last_token_time
     r = requests.post(
@@ -165,10 +193,17 @@ def get_access_token() -> str:
               "refresh_token": REFRESH, "pin": PIN},
         timeout=15,
     )
-    j = r.json()
+    try:
+        j = r.json()
+    except ValueError:
+        j = {"message": "non-JSON response", "body_type": "non-json"}
     last_token_time = time.time()
     if j.get("s") != "ok" or not j.get("access_token"):
-        raise RuntimeError(f"token refresh failed: {j.get('message') or j}")
+        msg = (f"token refresh failed (HTTP {r.status_code}, "
+               f"FYERS code {j.get('code', 'unknown')}): "
+               f"{j.get('message') or 'authentication rejected'}\\n"
+               f"SAFE DIAGNOSTICS\\n{refresh_token_diagnostics()}")
+        raise RuntimeError(msg)
     return j["access_token"]
 
 
