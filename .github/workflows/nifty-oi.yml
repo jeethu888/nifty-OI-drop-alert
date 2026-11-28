@@ -1,6 +1,13 @@
 name: Nifty OI alert
 run-name: "NIFTY OI #${{ github.run_number }} - ${{ inputs.mode || 'scheduled' }}"
 
+permissions:
+  contents: write
+
+concurrency:
+  group: nifty-oi-collector
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:
@@ -28,7 +35,7 @@ on:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 200
+    timeout-minutes: 210
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -54,8 +61,30 @@ jobs:
           FYERS_SECRET: ${{ secrets.FYERS_SECRET }}
           FYERS_PIN: ${{ secrets.FYERS_PIN }}
           FYERS_REFRESH_TOKEN: ${{ secrets.FYERS_REFRESH_TOKEN }}
-          MAX_RUN_MIN: "185"
+          MAX_RUN_MIN: ${{ github.event.schedule == '40 3 * * 1-5' && '170' || '200' }}
           TEST_MODE: ${{ github.event.inputs.test }}
           AUTH_CODE: ${{ github.event.inputs.fresh_auth_code }}
           AUTH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'monitor' }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
+      - name: Upload daily FYERS OI snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nifty-fyers-oi-${{ github.run_id }}
+          path: oi_data/
+          if-no-files-found: ignore
+          retention-days: 90
+      - name: Commit daily FYERS OI history
+        if: always()
+        run: |
+          if [ -d oi_data ] && [ "$(find oi_data -type f -name '*.jsonl' | wc -l)" -gt 0 ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add oi_data/
+            if ! git diff --cached --quiet; then
+              git commit -m "Store FYERS NIFTY OI snapshots"
+              git push
+            fi
+          else
+            echo "No FYERS OI snapshots to store."
+          fi
