@@ -72,9 +72,10 @@ def build_events(times, spot, series):
         previous = {k: nearest_at_or_before(v, ts-LOOKBACK) for k, v in series.items()}
         votes, keys = [], []
         for side in ("CE", "PE"):
-            now_vals = [v["oi"] for k, v in current.items() if k.endswith(side)]
-            old_vals = [v["oi"] for k, v in previous.items() if k.endswith(side) and v]
-            if len(now_vals) >= 4 and len(old_vals) >= 4:
+            matched = [k for k in current if k.endswith(side) and previous.get(k)]
+            now_vals = [current[k]["oi"] for k in matched]
+            old_vals = [previous[k]["oi"] for k in matched]
+            if len(matched) >= 4:
                 change = pct(sum(old_vals), sum(now_vals))
                 if change is not None and abs(change) >= 3.0:
                     bias = (("bearish" if side == "CE" else "bullish") if change > 0 else ("bullish" if side == "CE" else "bearish"))
@@ -126,7 +127,8 @@ def evaluate(events, times, close, high, low):
                 mfe, mae = pct(entry, max(high[t] for t in path)), pct(entry, min(low[t] for t in path))
                 correct = ret is not None and ret > 0
             else:
-                mfe, mae = pct(min(low[t] for t in path), entry), pct(max(high[t] for t in path), entry)
+                mfe = (entry - min(low[t] for t in path)) / entry * 100
+                mae = (entry - max(high[t] for t in path)) / entry * 100
                 correct = ret is not None and ret < 0
             e[f"ret_{h}m_pct"], e[f"correct_{h}m"] = ret, correct
             e[f"mfe_{h}m_pct"], e[f"mae_{h}m_pct"] = mfe, mae
