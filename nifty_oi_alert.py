@@ -182,7 +182,7 @@ def refresh_token_diagnostics() -> str:
             out.append(f"token app identifier matches configured app: {'YES' if token_app in (APP_ID, APP_ID.split('-')[0]) else 'NO'}")
     except Exception as e:
         out.append(f"token format diagnostic: {type(e).__name__}: {e}")
-    return "\\n".join(out)
+    return "\n".join(out)
 
 
 def get_access_token() -> str:
@@ -202,7 +202,7 @@ def get_access_token() -> str:
         msg = (f"token refresh failed (HTTP {r.status_code}, "
                f"FYERS code {j.get('code', 'unknown')}): "
                f"{j.get('message') or 'authentication rejected'}\\n"
-               f"SAFE DIAGNOSTICS\\n{refresh_token_diagnostics()}")
+               f"SAFE DIAGNOSTICS\n{refresh_token_diagnostics()}")
         raise RuntimeError(msg)
     return j["access_token"]
 
