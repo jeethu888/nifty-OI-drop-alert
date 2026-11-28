@@ -1,11 +1,13 @@
 """
-Nifty OI alert (drops AND increases) -> Telegram
+Nifty OI alert (drops AND spikes) -> Telegram, using the FYERS API.
 
-Polls the NSE option chain, compares OI with a snapshot from LOOKBACK_MIN
-minutes ago, and alerts on:
-  1. Total CE / PE OI drop or rise (nearest expiry)
-  2. Per-strike OI drop or rise near ATM
+Modes (chosen by environment variables):
+  AUTH_CODE set  -> login mode: exchanges the auth code for tokens and sends
+                    the refresh token to Telegram (do this about every 15 days)
+  TEST_MODE=true -> fetches the option chain once, reports to Telegram, exits
+  otherwise      -> watches OI during market hours and sends alerts
 """
+import hashlib
 import os
 import time
 from collections import deque
@@ -15,7 +17,8 @@ from zoneinfo import ZoneInfo
 import requests
 
 # ---------- settings ----------
-SYMBOL = "NIFTY"
+SYMBOL = "NSE:NIFTY50-INDEX"
+STRIKECOUNT = 20          # strikes each side of ATM to request (max 50)
 POLL_SEC = 60             # how often to fetch
 LOOKBACK_MIN = 15         # compare with snapshot this many minutes ago
 TOTAL_DROP_PCT = 3.0      # alert if total CE or PE OI falls by this %
@@ -23,34 +26,28 @@ TOTAL_RISE_PCT = 3.0      # alert if total CE or PE OI rises by this %
 STRIKE_DROP_PCT = 15.0    # alert if a strike's OI falls by this %
 STRIKE_RISE_PCT = 25.0    # alert if a strike's OI rises by this %
 STRIKES_AROUND_ATM = 8    # strikes each side of ATM to watch
-MIN_STRIKE_OI = 500_000   # ignore thin strikes (contracts, not lots)
+MIN_STRIKE_OI = 500_000   # ignore thin strikes
 COOLDOWN_MIN = 15         # don't repeat the same alert within this time
 SKIP_LAST_MIN = 15        # ignore the final minutes (squaring-off noise)
 
-# Set True for a one-time NSE connection test (works on weekends too).
-# It fetches once, sends the result to Telegram, then exits.
-# Set back to False for normal use.
-TEST_MODE = True
-
-MAX_RUN_MIN = int(os.environ.get("MAX_RUN_MIN", "0"))  # 0 = run forever
-
+API = "https://api-t1.fyers.in"
 IST = ZoneInfo("Asia/Kolkata")
+
+MAX_RUN_MIN = int(os.environ.get("MAX_RUN_MIN", "0") or 0)  # 0 = run forever
+TEST_MODE = os.environ.get("TEST_MODE", "").strip().lower() == "true"
+AUTH_CODE = os.environ.get("AUTH_CODE", "").strip()
+
 TOKEN = os.environ.get("TG_TOKEN", "")
 CHAT_ID = os.environ.get("TG_CHAT_ID", "")
+APP_ID = os.environ.get("FYERS_APP_ID", "").strip()
+SECRET = os.environ.get("FYERS_SECRET", "").strip()
+PIN = os.environ.get("FYERS_PIN", "").strip()
+REFRESH = os.environ.get("FYERS_REFRESH_TOKEN", "").strip()
 
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-        "(KHTML, like Gecko) Chrome/124.0 Safari/537.36"
-    ),
-    "Accept": "application/json, text/plain, */*",
-    "Accept-Language": "en-US,en;q=0.9",
-    "Referer": "https://www.nseindia.com/option-chain",
-}
-
-session = requests.Session()
 history = deque()        # (timestamp, snapshot)
 last_alert = {}          # key -> timestamp
+access_token = ""
+last_token_time = 0.0
 
 
 def tg(msg: str) -> None:
@@ -67,6 +64,46 @@ def tg(msg: str) -> None:
         print("telegram error:", e)
 
 
+# ---------- FYERS auth ----------
+def app_hash() -> str:
+    return hashlib.sha256(f"{APP_ID}:{SECRET}".encode()).hexdigest()
+
+
+def login_with_code(code: str) -> None:
+    r = requests.post(
+        f"{API}/api/v3/validate-authcode",
+        json={"grant_type": "authorization_code",
+              "appIdHash": app_hash(), "code": code},
+        timeout=15,
+    )
+    j = r.json()
+    if j.get("s") != "ok":
+        msg = f"FYERS login failed: {j.get('message') or j}"
+        print(msg)
+        tg(msg)
+        return
+    refresh = j.get("refresh_token", "")
+    tg("FYERS login OK. Save this as the GitHub secret "
+       "FYERS_REFRESH_TOKEN (valid about 15 days):\n\n" + refresh)
+    print("login ok; refresh token sent to Telegram")
+
+
+def get_access_token() -> str:
+    global last_token_time
+    r = requests.post(
+        f"{API}/api/v3/validate-refresh-token",
+        json={"grant_type": "refresh_token", "appIdHash": app_hash(),
+              "refresh_token": REFRESH, "pin": PIN},
+        timeout=15,
+    )
+    j = r.json()
+    last_token_time = time.time()
+    if j.get("s") != "ok" or not j.get("access_token"):
+        raise RuntimeError(f"token refresh failed: {j.get('message') or j}")
+    return j["access_token"]
+
+
+# ---------- data ----------
 def market_open(now: datetime) -> bool:
     if now.weekday() >= 5:
         return False
@@ -76,41 +113,52 @@ def market_open(now: datetime) -> bool:
     return now.time() >= start and now.timestamp() <= cutoff
 
 
-def fetch_chain() -> dict:
-    # NSE needs cookies from the homepage first
-    session.get("https://www.nseindia.com", headers=HEADERS, timeout=10)
-    r = session.get(
-        f"https://www.nseindia.com/api/option-chain-indices?symbol={SYMBOL}",
-        headers=HEADERS,
-        timeout=10,
+def _call_chain() -> dict:
+    r = requests.get(
+        f"{API}/data/options-chain-v3",
+        params={"symbol": SYMBOL, "strikecount": STRIKECOUNT},
+        headers={"Authorization": f"{APP_ID}:{access_token}"},
+        timeout=15,
     )
-    r.raise_for_status()
-    return r.json()
+    try:
+        return r.json()
+    except ValueError:
+        raise RuntimeError(f"bad response (HTTP {r.status_code})")
+
+
+def fetch_chain() -> dict:
+    global access_token
+    if not access_token:
+        access_token = get_access_token()
+    j = _call_chain()
+    if j.get("s") != "ok":
+        # token may have expired: refresh once (at most every 5 minutes)
+        if time.time() - last_token_time > 300:
+            access_token = get_access_token()
+            j = _call_chain()
+        if j.get("s") != "ok":
+            raise RuntimeError(f"option chain error: {j.get('message') or j}")
+    return j["data"]
 
 
 def build_snapshot(data: dict) -> dict:
-    rec = data["records"]
-    spot = rec["underlyingValue"]
-    expiry = rec["expiryDates"][0]  # nearest expiry
-    rows = [d for d in rec["data"] if d["expiryDate"] == expiry]
+    chain = data["optionsChain"]
+    under = next((d for d in chain if d.get("strike_price", -1) < 0), {})
+    spot = under.get("ltp") or under.get("fp") or 0
+    expiry = data["expiryData"][0]["date"] if data.get("expiryData") else "?"
 
     strikes = {}
-    ce_total = pe_total = 0
-    for d in rows:
-        k = d["strikePrice"]
-        ce = d.get("CE", {}).get("openInterest", 0)
-        pe = d.get("PE", {}).get("openInterest", 0)
-        strikes[k] = {"CE": ce, "PE": pe}
-        ce_total += ce
-        pe_total += pe
+    for d in chain:
+        k = d.get("strike_price", -1)
+        side = d.get("option_type")
+        if k < 0 or side not in ("CE", "PE"):
+            continue
+        strikes.setdefault(k, {"CE": 0, "PE": 0})[side] = d.get("oi", 0) or 0
 
-    return {
-        "spot": spot,
-        "expiry": expiry,
-        "ce_total": ce_total,
-        "pe_total": pe_total,
-        "strikes": strikes,
-    }
+    ce_total = data.get("callOi") or sum(v["CE"] for v in strikes.values())
+    pe_total = data.get("putOi") or sum(v["PE"] for v in strikes.values())
+    return {"spot": spot, "expiry": expiry, "ce_total": ce_total,
+            "pe_total": pe_total, "strikes": strikes}
 
 
 def pct(old: float, new: float) -> float:
@@ -133,7 +181,7 @@ def check(old: dict, new: dict, now: float) -> None:
         chg = pct(old[key], new[key])
         if chg <= -TOTAL_DROP_PCT and should_send(f"total-{side}-down", now):
             alerts.append(
-                f"DROP: Total {side} OI down {chg:.1f}% in ~{LOOKBACK_MIN} min "
+                f"DROP: Total {side} OI down {abs(chg):.1f}% in ~{LOOKBACK_MIN} min "
                 f"({old[key]:,} -> {new[key]:,})"
             )
         elif chg >= TOTAL_RISE_PCT and should_send(f"total-{side}-up", now):
@@ -158,7 +206,7 @@ def check(old: dict, new: dict, now: float) -> None:
                 continue
             chg = pct(o, n)
             if chg <= -STRIKE_DROP_PCT and should_send(f"{k}-{side}-down", now):
-                alerts.append(f"DROP: {k} {side} OI down {chg:.1f}% ({o:,} -> {n:,})")
+                alerts.append(f"DROP: {k} {side} OI down {abs(chg):.1f}% ({o:,} -> {n:,})")
             elif chg >= STRIKE_RISE_PCT and should_send(f"{k}-{side}-up", now):
                 alerts.append(f"SPIKE: {k} {side} OI up {chg:.1f}% ({o:,} -> {n:,})")
 
@@ -177,10 +225,10 @@ def run_test() -> None:
     try:
         snap = build_snapshot(fetch_chain())
         msg = (
-            f"TEST OK: NSE data fetched.\n"
+            f"TEST OK: FYERS option chain fetched.\n"
             f"Spot {snap['spot']:,.1f}, expiry {snap['expiry']}\n"
             f"Total CE OI {snap['ce_total']:,}, PE OI {snap['pe_total']:,}\n"
-            f"(Last available data; market may be closed.)"
+            f"Strikes loaded: {len(snap['strikes'])}"
         )
     except Exception as e:
         msg = f"TEST FAILED: {e}"
@@ -189,11 +237,16 @@ def run_test() -> None:
 
 
 def main() -> None:
+    if AUTH_CODE:
+        login_with_code(AUTH_CODE)
+        return
     if TEST_MODE:
         run_test()
         return
-    tg(f"{SYMBOL} OI alert started")
+
+    tg("NIFTY OI alert started (FYERS)")
     started = time.time()
+    warned = False
     while True:
         if MAX_RUN_MIN and time.time() - started > MAX_RUN_MIN * 60:
             break
@@ -210,19 +263,23 @@ def main() -> None:
             now = time.time()
             history.append((now, snap))
 
-            # drop snapshots older than lookback + buffer
             while history and now - history[0][0] > (LOOKBACK_MIN + 5) * 60:
                 history.popleft()
 
-            # pick the snapshot closest to LOOKBACK_MIN ago
             target = now - LOOKBACK_MIN * 60
             old_ts, old = min(history, key=lambda x: abs(x[0] - target))
             if now - old_ts >= (LOOKBACK_MIN - 2) * 60:
                 check(old, snap, now)
-        except Exception as e:  # keep running on NSE hiccups
+            warned = False
+        except Exception as e:
             print("error:", e, flush=True)
+            if "token" in str(e).lower() and not warned:
+                tg(f"NIFTY OI alert problem: {e}\n"
+                   "If the FYERS refresh token expired, run the login again.")
+                warned = True
         time.sleep(POLL_SEC)
 
 
 if __name__ == "__main__":
     main()
+  
