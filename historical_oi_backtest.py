@@ -130,17 +130,29 @@ def contract_symbols_for_expiry(token, expiry):
     return (payload.get("data") or {}).get("contracts", {}).get("options", []) or []
 
 
-def current_chain_symbols(token):
+def current_chain_data(token):
     payload = api_get("/data/options-chain-v3", token, {
         "symbol": UNDERLYING, "strikecount": 50
     })
     data = payload.get("data") or {}
+    expiry = None
+    expiry_rows = data.get("expiryData") or []
+    if expiry_rows:
+        raw = str(expiry_rows[0].get("date") or "").strip()
+        for fmt in ("%d-%m-%Y", "%Y-%m-%d"):
+            try:
+                expiry = datetime.strptime(raw, fmt).date().isoformat()
+                break
+            except ValueError:
+                pass
     symbols = []
     for row in data.get("optionsChain", []) or []:
         symbol = row.get("symbol")
         if symbol and row.get("option_type") in ("CE", "PE"):
             symbols.append(symbol)
-    return symbols
+    if not expiry:
+        raise RuntimeError("Could not read the nearest active expiry from the FYERS option chain.")
+    return expiry, symbols
 
 
 def choose_five_strikes(symbols, spot_candles):
@@ -196,7 +208,9 @@ def fetch_contract_history(token, symbol, expiry, start_date, end_date, is_expir
 def main():
     token = get_token()
     sessions, all_spot_candles, window_start, window_end = fetch_spot_history(token)
-    expiries = get_expiries(token, window_start, window_end)
+    expired_expiries = get_expiries(token, window_start, window_end)
+    active_expiry, active_symbols = current_chain_data(token)
+    expiries = sorted(set(expired_expiries + [active_expiry]))
     groups = group_sessions(sessions, expiries)
     if not groups:
         raise RuntimeError("Could not map the 20 sessions to NIFTY weekly expiries.")
@@ -218,11 +232,9 @@ def main():
     if is_expired:
         symbols = contract_symbols_for_expiry(token, expiry)
     else:
-        try:
-            symbols = contract_symbols_for_expiry(token, expiry)
-        except RuntimeError:
-            # The expired-contract lookup may not list an expiry that is still active.
-            symbols = current_chain_symbols(token)
+        if expiry != active_expiry:
+            raise RuntimeError(f"Expiry {expiry} is not expired and is not the nearest active FYERS expiry {active_expiry}.")
+        symbols = active_symbols
     if not symbols:
         raise RuntimeError(f"FYERS did not return option symbols for expiry {expiry}.")
 
