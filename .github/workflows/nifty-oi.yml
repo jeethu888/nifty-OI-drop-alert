@@ -32,8 +32,8 @@ on:
         required: false
         default: ""
   schedule:
-    # Mon-Fri, 09:10 and 12:10 IST (03:40 and 06:40 UTC)
-    - cron: "40 3 * * 1-5"
+    # Midday continuation: 12:10 IST (06:40 UTC). Morning monitoring
+    # is started by the Google FYERS login callback.
     - cron: "40 6 * * 1-5"
 
 jobs:
@@ -72,7 +72,7 @@ jobs:
           CALLBACK_URL: "https://script.google.com/macros/s/AKfycbzVtNMffOcBF_X7bi3EYl5j4UAbly-Tro4gFz8lgn9TA0NxZDc7UrZmbcHIfMmRbG2eFQ/exec"
           CALLBACK_SHARED_SECRET: ${{ secrets.CALLBACK_SHARED_SECRET }}
           CALLBACK_TOKEN_ID: ${{ inputs.token_id || github.event.inputs.token_id || '' }}
-          MAX_RUN_MIN: ${{ github.event.schedule == '40 3 * * 1-5' && '170' || '200' }}
+          MAX_RUN_MIN: ${{ github.event.schedule == '40 6 * * 1-5' && '200' || '170' }}
           TEST_MODE: ${{ inputs.test || github.event.inputs.test || 'false' }}
           AUTH_CODE: ${{ inputs.fresh_auth_code || github.event.inputs.fresh_auth_code || '' }}
           AUTH_MODE: ${{ inputs.mode || github.event.inputs.mode || 'monitor' }}
