@@ -1,0 +1,34 @@
+name: TradeMarkk free 5-minute NIFTY OI backtest
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install data libraries
+        run: pip install pandas pyarrow requests
+      - name: Download and aggregate free 1-minute data to 5-minute
+        run: python collect_trademarkk_5m.py
+      - name: Analyze NIFTY OI signals
+        env:
+          BACKTEST_DATA_DIR: hf_backtest_data
+        run: python analyze_historical_oi_backtest.py
+      - name: Upload 5-minute backtest results
+        uses: actions/upload-artifact@v4
+        with:
+          name: trademarkk-nifty-5m-oi-backtest
+          path: |
+            backtest_results/
+            hf_backtest_data/
+          if-no-files-found: error
+          retention-days: 30
