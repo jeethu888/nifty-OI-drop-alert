@@ -1,5 +1,5 @@
 name: Nifty OI alert
-run-name: "NIFTY OI #${{ github.run_number }} - ${{ inputs.mode || 'scheduled' }}"
+run-name: "NIFTY OI #${{ github.run_number }} - ${{ github.event.inputs.mode || 'scheduled' }}"
 
 permissions:
   contents: write
@@ -44,10 +44,14 @@ jobs:
       - run: pip install requests
       - name: Show safe dispatch diagnostics
         env:
-          CHECK_AUTH_INPUT: ${{ inputs.fresh_auth_code }}
+          CHECK_AUTH_INPUT: ${{ github.event.inputs.fresh_auth_code }}
+          CHECK_MODE: ${{ github.event.inputs.mode || 'monitor' }}
+          CHECK_TEST: ${{ github.event.inputs.test || 'false' }}
         run: |
           echo "Run number: ${GITHUB_RUN_NUMBER}"
           echo "Run attempt: ${GITHUB_RUN_ATTEMPT}"
+          echo "Selected mode: ${CHECK_MODE}"
+          echo "Test mode: ${CHECK_TEST}"
           if [ -n "$CHECK_AUTH_INPUT" ]; then
             echo "Fresh auth input received: YES"
           else
@@ -62,9 +66,9 @@ jobs:
           FYERS_PIN: ${{ secrets.FYERS_PIN }}
           FYERS_REFRESH_TOKEN: ${{ secrets.FYERS_REFRESH_TOKEN }}
           MAX_RUN_MIN: ${{ github.event.schedule == '40 3 * * 1-5' && '170' || '200' }}
-          TEST_MODE: ${{ inputs.test || 'false' }}
-          AUTH_CODE: ${{ inputs.fresh_auth_code }}
-          AUTH_MODE: ${{ inputs.mode || 'monitor' }}
+          TEST_MODE: ${{ github.event.inputs.test || 'false' }}
+          AUTH_CODE: ${{ github.event.inputs.fresh_auth_code }}
+          AUTH_MODE: ${{ github.event.inputs.mode || 'monitor' }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
       - name: Upload daily FYERS OI snapshots
         if: always()
