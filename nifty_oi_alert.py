@@ -123,7 +123,7 @@ def diagnose_code(code: str) -> str:
 
 
 def login_with_code(code: str) -> bool:
-    global access_token
+    global access_token, last_token_time
     attempt = os.environ.get("RUN_ATTEMPT", "1") or "1"
     if attempt != "1":
         msg = (f"This is a RE-RUN (attempt {attempt}). A re-run reuses the OLD "
@@ -146,10 +146,8 @@ def login_with_code(code: str) -> bool:
         j = {"raw": r.text[:200]}
     if j.get("s") != "ok" or not j.get("access_token"):
         msg = (f"FYERS login failed (HTTP {r.status_code}). "
-               f"FYERS response: {j.get('message') or 'access token missing'}.
-"
-               f"DIAGNOSIS
-{diagnose_code(code)}")
+               f"FYERS response: {j.get('message') or 'access token missing'}.\n"
+               f"DIAGNOSIS\n{diagnose_code(code)}")
         print(msg)
         tg(msg)
         return False
