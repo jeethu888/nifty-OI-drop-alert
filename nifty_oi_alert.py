@@ -158,32 +158,54 @@ def login_with_code(code: str) -> bool:
 
 
 def refresh_token_diagnostics() -> str:
-    """Report safe metadata only; never print the token or PIN."""
+    """Report safe token-shape metadata only; never print token contents or PIN."""
     out = [f"refresh token present: {'YES' if REFRESH else 'NO'}",
            f"refresh token length: {len(REFRESH)}",
            f"refresh token fingerprint: {hashlib.sha256(REFRESH.encode()).hexdigest()[:8] if REFRESH else 'none'}",
            f"app ID present: {'YES' if APP_ID else 'NO'}",
            f"app secret present: {'YES' if SECRET else 'NO'}",
            f"PIN present: {'YES' if PIN else 'NO'}"]
-    try:
-        parts = REFRESH.split(".")
-        if len(parts) < 2:
-            raise ValueError("not a three-part JWT")
-        payload = parts[1] + "=" * (-len(parts[1]) % 4)
-        claims = json.loads(base64.urlsafe_b64decode(payload))
-        out.append("token claim names: " + ", ".join(sorted(claims.keys())))
-        if claims.get("iat"):
-            out.append(f"token issued: {_ts(claims['iat'])}")
-        if claims.get("exp"):
-            left = int(float(claims["exp"]) - time.time())
-            out.append(f"token expiry: {_ts(claims['exp'])} ({left}s {'remaining' if left >= 0 else 'past'})")
-        token_app = str(claims.get("app_id") or claims.get("client_id") or "")
-        if token_app:
-            out.append(f"token app identifier matches configured app: {'YES' if token_app in (APP_ID, APP_ID.split('-')[0]) else 'NO'}")
-    except Exception as e:
-        out.append(f"token format diagnostic: {type(e).__name__}: {e}")
-    return "\n".join(out)
+    if not REFRESH:
+        out.append("token format diagnostic: token is empty")
+        return "\\n".join(out)
 
+    parts = REFRESH.split(".")
+    out.append(f"JWT section count: {len(parts)}")
+    if len(parts) == 3:
+        out.append("JWT section lengths: " + ", ".join(str(len(part)) for part in parts))
+        alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+        valid = [all(ch in alphabet for ch in part) for part in parts]
+        out.append("JWT sections use base64url characters: " +
+                   ( "YES" if all(valid) else "NO"))
+        mods = [len(part) % 4 for part in parts]
+        out.append("JWT section length remainders (mod 4): " +
+                   ", ".join(str(value) for value in mods))
+        if any(value == 1 for value in mods):
+            out.append("JWT shape check: INVALID section length")
+        elif not all(valid):
+            out.append("JWT shape check: INVALID characters (possible quotes, spaces, or truncation)")
+        else:
+            out.append("JWT shape check: base64url-compatible")
+            try:
+                payload = parts[1] + "=" * (-len(parts[1]) % 4)
+                claims = json.loads(base64.urlsafe_b64decode(payload))
+                out.append("token claim names: " + ", ".join(sorted(claims.keys())))
+                if claims.get("iat"):
+                    out.append(f"token issued: {_ts(claims['iat'])}")
+                if claims.get("exp"):
+                    left = int(float(claims["exp"]) - time.time())
+                    out.append(f"token expiry: {_ts(claims['exp'])} ({left}s {'remaining' if left >= 0 else 'past'})")
+                token_app = str(claims.get("app_id") or claims.get("client_id") or "")
+                if token_app:
+                    out.append(f"token app identifier matches configured app: {'YES' if token_app in (APP_ID, APP_ID.split('-')[0]) else 'NO'}")
+            except Exception as e:
+                out.append(f"JWT payload decode: {type(e).__name__}: {e}")
+    else:
+        out.append("JWT shape check: expected exactly 3 sections for a JWT; token may be opaque or incomplete")
+        out.append("token contains whitespace: " + ("YES" if any(ch.isspace() for ch in REFRESH) else "NO"))
+        out.append("token has surrounding quote marks: " +
+                   ("YES" if (REFRESH.startswith(('"', "'")) or REFRESH.endswith(('"', "'"))) else "NO"))
+    return "\\n".join(out)
 
 def get_access_token() -> str:
     global last_token_time
