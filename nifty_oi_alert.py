@@ -16,6 +16,7 @@ import time
 from collections import deque
 from datetime import datetime, time as dtime
 from zoneinfo import ZoneInfo
+from urllib.parse import parse_qs, unquote, urlsplit
 
 import requests
 
@@ -74,12 +75,20 @@ def app_hash() -> str:
 
 
 def clean_code(raw: str) -> str:
-    """Accept a bare code, 'auth_code=...', or the whole address-bar URL."""
+    """Accept a bare code, auth_code=... or the complete FYERS redirect URL."""
     raw = raw.strip().strip('"').strip("'")
-    if "auth_code=" in raw:
-        raw = raw.rsplit("auth_code=", 1)[1]  # use the LAST one
-    raw = raw.split("&", 1)[0]
-    return "".join(raw.split())
+    if not raw:
+        return ""
+    # Parse a complete URL first; parse_qs also safely decodes URL-escaped values.
+    if "://" in raw:
+        values = parse_qs(urlsplit(raw).query).get("auth_code", [])
+        if values:
+            raw = values[-1]
+    elif raw.startswith("auth_code=") or "&auth_code=" in raw or "?auth_code=" in raw:
+        values = parse_qs(raw.lstrip("?")).get("auth_code", [])
+        if values:
+            raw = values[-1]
+    return "".join(unquote(raw).split()).strip().strip('"').strip("'")
 
 
 def _ts(t) -> str:
@@ -134,6 +143,36 @@ def login_with_code(code: str) -> bool:
         tg(msg)
         return False
     code = clean_code(code)
+    if not code:
+        msg = ("FYERS login stopped: no auth_code could be extracted. "
+               "Paste either the complete redirected URL or the bare auth code "
+               "into the fresh_auth_code field.")
+        print(msg)
+        tg(msg)
+        return False
+
+    # FYERS authorization codes are short-lived. Check the embedded issue time
+    # before spending time on an exchange that is certain to fail when stale.
+    try:
+        payload_part = code.split(".")[1]
+        payload_part += "=" * (-len(payload_part) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(payload_part))
+        issued_at = float(claims.get("iat", 0) or 0)
+    except Exception:
+        issued_at = 0
+    if issued_at:
+        age = time.time() - issued_at
+        if age > 120 or age < -30:
+            msg = (f"FYERS login stopped before exchange: auth code age is "
+                   f"{int(age)} seconds; expected a code issued within the last "
+                   f"120 seconds.\nDIAGNOSIS\n{diagnose_code(code)}\n"
+                   "Create a fresh code and start a NEW workflow run; do not use Re-run.")
+            print(msg)
+            tg(msg)
+            return False
+
+    print("Auth input fingerprint/age (safe metadata only):")
+    print(diagnose_code(code), flush=True)
     r = requests.post(
         f"{API}/api/v3/validate-authcode",
         json={"grant_type": "authorization_code",
