@@ -150,10 +150,20 @@ def login_with_code(code: str) -> bool:
         print(msg)
         tg(msg)
         return False
-    refresh = j.get("refresh_token", "")
+    refresh = str(j.get("refresh_token", "")).strip()
+    parts = refresh.split(".")
+    alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-"
+    jwt_shape_ok = (len(parts) == 3 and
+                    all(part and len(part) % 4 != 1 and
+                        all(ch in alphabet for ch in part) for part in parts))
+    fingerprint = hashlib.sha256(refresh.encode()).hexdigest()[:8] if refresh else "none"
+    shape_note = ("JWT shape: OK" if jwt_shape_ok else
+                  "WARNING: returned token does not have a valid 3-part JWT shape")
     tg("FYERS login OK. Save this as the GitHub secret "
-       "FYERS_REFRESH_TOKEN (valid about 15 days):\n\n" + refresh)
-    print("login ok; refresh token sent to Telegram")
+       "FYERS_REFRESH_TOKEN.\n"
+       f"Token length: {len(refresh)} | fingerprint: {fingerprint}\n"
+       f"{shape_note}\n\n" + refresh)
+    print(f"login ok; refresh token sent to Telegram; length={len(refresh)} fingerprint={fingerprint}; jwt_shape_ok={jwt_shape_ok}")
     return True
 
 
