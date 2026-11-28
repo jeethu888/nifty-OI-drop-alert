@@ -1,0 +1,46 @@
+name: NIFTY historical OI backtest collection
+
+on:
+  workflow_dispatch:
+    inputs:
+      fresh_auth_code:
+        description: "Paste the fresh FYERS redirect URL after daily login"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install dependency
+        run: pip install requests
+      - name: Collect one expiry batch
+        env:
+          FYERS_APP_ID: \${{ secrets.FYERS_APP_ID }}
+          FYERS_SECRET: \${{ secrets.FYERS_SECRET }}
+          AUTH_CODE: \${{ inputs.fresh_auth_code }}
+          RUN_ATTEMPT: \${{ github.run_attempt }}
+        run: python historical_oi_backtest.py
+      - name: Save collected market data to repository
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add backtest_data/
+          if git diff --cached --quiet; then
+            echo "No new backtest data to commit."
+          else
+            git commit -m "Add next NIFTY historical OI backtest batch"
+            git push
+          fi
