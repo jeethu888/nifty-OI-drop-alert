@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 import requests
 
-REPO = "thetrademarkk/india-index-options-1m"
+REPO = "thetrademarkk/india-index-options-1m"  # Public dataset; CC-BY-NC-4.0, non-commercial use only
 BASE = f"https://huggingface.co/datasets/{REPO}/resolve/main"
 API = f"https://huggingface.co/api/datasets/{REPO}/tree/main/options/NIFTY"
 DATA_DIR = Path("hf_backtest_data")
@@ -66,7 +66,7 @@ def main():
     items = resp.json()
     files = sorted(
         [x["path"] for x in items if x.get("type") == "file" and
-         re.fullmatch(r"options/NIFTY/\\d{4}-\\d{2}-\\d{2}\\.parquet", x.get("path", ""))]
+         re.fullmatch(r"options/NIFTY/\d{4}-\d{2}-\d{2}\.parquet", x.get("path", ""))]
     )
     if not files:
         raise RuntimeError("Hugging Face returned no NIFTY expiry parquet files.")
