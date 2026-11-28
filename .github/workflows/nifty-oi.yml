@@ -1,9 +1,21 @@
 name: Nifty OI alert
+
 on:
-  schedule:
-    - cron: "40 3 * * 1-5"   # ~9:10 AM IST
-    - cron: "40 6 * * 1-5"   # ~12:10 PM IST
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Test once and exit (true/false)"
+        required: false
+        default: "false"
+      auth_code:
+        description: "FYERS auth_code (only for login, leave empty otherwise)"
+        required: false
+        default: ""
+  schedule:
+    # Mon-Fri, 09:10 and 12:10 IST (03:40 and 06:40 UTC)
+    - cron: "40 3 * * 1-5"
+    - cron: "40 6 * * 1-5"
+
 jobs:
   run:
     runs-on: ubuntu-latest
@@ -18,4 +30,10 @@ jobs:
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          FYERS_APP_ID: ${{ secrets.FYERS_APP_ID }}
+          FYERS_SECRET: ${{ secrets.FYERS_SECRET }}
+          FYERS_PIN: ${{ secrets.FYERS_PIN }}
+          FYERS_REFRESH_TOKEN: ${{ secrets.FYERS_REFRESH_TOKEN }}
           MAX_RUN_MIN: "185"
+          TEST_MODE: ${{ github.event.inputs.test }}
+          AUTH_CODE: ${{ github.event.inputs.auth_code }}
