@@ -2,6 +2,10 @@ name: TradeMarkk free 5-minute NIFTY OI backtest
 
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'collect_trademarkk_5m.py'
+      - '.github/workflows/trademarkk-5m-backtest.yml'
 
 permissions:
   contents: read
