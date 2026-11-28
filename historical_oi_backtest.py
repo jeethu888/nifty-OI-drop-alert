@@ -215,9 +215,14 @@ def main():
     spot_for_group = [row for row in all_spot_candles if ist_date(row[0]) in set(expiry_sessions)]
     is_expired = date.fromisoformat(expiry) <= datetime.now(IST).date()
 
-    symbols = contract_symbols_for_expiry(token, expiry)
-    if not symbols and not is_expired:
-        symbols = current_chain_symbols(token)
+    if is_expired:
+        symbols = contract_symbols_for_expiry(token, expiry)
+    else:
+        try:
+            symbols = contract_symbols_for_expiry(token, expiry)
+        except RuntimeError:
+            # The expired-contract lookup may not list an expiry that is still active.
+            symbols = current_chain_symbols(token)
     if not symbols:
         raise RuntimeError(f"FYERS did not return option symbols for expiry {expiry}.")
 
