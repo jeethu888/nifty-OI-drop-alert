@@ -69,7 +69,17 @@ def app_hash() -> str:
     return hashlib.sha256(f"{APP_ID}:{SECRET}".encode()).hexdigest()
 
 
+def clean_code(raw: str) -> str:
+    """Accept a bare code, 'auth_code=...', or the whole address-bar URL."""
+    raw = raw.strip().strip('"').strip("'")
+    if "auth_code=" in raw:
+        raw = raw.split("auth_code=", 1)[1]
+    raw = raw.split("&", 1)[0]
+    return "".join(raw.split())
+
+
 def login_with_code(code: str) -> None:
+    code = clean_code(code)
     r = requests.post(
         f"{API}/api/v3/validate-authcode",
         json={"grant_type": "authorization_code",
@@ -78,7 +88,9 @@ def login_with_code(code: str) -> None:
     )
     j = r.json()
     if j.get("s") != "ok":
-        msg = f"FYERS login failed: {j.get('message') or j}"
+        msg = (f"FYERS login failed: {j.get('message') or j}\n"
+               f"(code length {len(code)}, starts '{code[:3]}', "
+               f"ends '{code[-3:]}')")
         print(msg)
         tg(msg)
         return
@@ -282,4 +294,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-  
+      
