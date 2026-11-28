@@ -73,12 +73,13 @@ def clean_code(raw: str) -> str:
     """Accept a bare code, 'auth_code=...', or the whole address-bar URL."""
     raw = raw.strip().strip('"').strip("'")
     if "auth_code=" in raw:
-        raw = raw.split("auth_code=", 1)[1]
+        raw = raw.rsplit("auth_code=", 1)[1]  # use the LAST one
     raw = raw.split("&", 1)[0]
     return "".join(raw.split())
 
 
 def login_with_code(code: str) -> None:
+    n_found = code.count("auth_code=")
     code = clean_code(code)
     r = requests.post(
         f"{API}/api/v3/validate-authcode",
@@ -94,7 +95,7 @@ def login_with_code(code: str) -> None:
         msg = (f"FYERS login failed.\n"
                f"HTTP {r.status_code}, reply: {j}\n"
                f"auth code: length {len(code)}, starts '{code[:3]}', "
-               f"ends '{code[-3:]}'\n"
+               f"ends '{code[-6:]}', 'auth_code=' seen {n_found}x\n"
                f"app id length {len(APP_ID)}, secret length {len(SECRET)}")
         print(msg)
         tg(msg)
