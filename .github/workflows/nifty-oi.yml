@@ -1,4 +1,5 @@
 name: Nifty OI alert
+run-name: "NIFTY OI #${{ github.run_number }} - ${{ inputs.mode || 'scheduled' }}"
 
 on:
   workflow_dispatch:
@@ -15,8 +16,8 @@ on:
         description: "Test once and exit (true/false)"
         required: false
         default: "false"
-      auth_code:
-        description: "FYERS auth_code (only for login, leave empty otherwise)"
+      fresh_auth_code:
+        description: "PASTE THE NEW FYERS REDIRECT URL HERE for login. Leave blank for monitoring."
         required: false
         default: ""
   schedule:
@@ -34,6 +35,15 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install requests
+      - name: Show safe dispatch diagnostics
+        run: |
+          echo "Run number: ${GITHUB_RUN_NUMBER}"
+          echo "Run attempt: ${GITHUB_RUN_ATTEMPT}"
+          if [ -n "${{ inputs.fresh_auth_code }}" ]; then
+            echo "Fresh auth input received: YES"
+          else
+            echo "Fresh auth input received: NO"
+          fi
       - run: python nifty_oi_alert.py
         env:
           TG_TOKEN: ${{ secrets.TG_TOKEN }}
@@ -44,5 +54,6 @@ jobs:
           FYERS_REFRESH_TOKEN: ${{ secrets.FYERS_REFRESH_TOKEN }}
           MAX_RUN_MIN: "185"
           TEST_MODE: ${{ github.event.inputs.test }}
-          AUTH_CODE: ${{ github.event.inputs.auth_code }}
+          AUTH_CODE: ${{ github.event.inputs.fresh_auth_code }}
           AUTH_MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'monitor' }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
