@@ -1,4 +1,4 @@
-import csv, json, re
+import csv, json, os, re
 from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
@@ -155,8 +155,8 @@ def fmt(x):
 def main():
     times, spot, series, expiries = load()
     sessions = sorted({datetime.fromtimestamp(t, IST).date().isoformat() for t in times})
-    if len(sessions) < 20:
-        raise RuntimeError(f"Only {len(sessions)}/20 sessions collected. Run the remaining collection batches first.")
+    if len(sessions) < 30:
+        raise RuntimeError(f"Only {len(sessions)}/30 sessions collected. Run the remaining collection batches first.")
     events, stimes, close, high, low = build_events(times, spot, series)
     events = evaluate(events, stimes, close, high, low)
     groups = [
