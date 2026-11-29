@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'collect_trademarkk_5m.py'
+      - 'analyze_historical_oi_backtest.py'
       - '.github/workflows/trademarkk-5m-backtest.yml'
 
 permissions:
