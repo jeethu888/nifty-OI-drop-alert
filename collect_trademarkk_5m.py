@@ -93,12 +93,12 @@ def main():
     option_days = set(options["trading_day"].astype(str))
     spot_days = set(spot["trading_day"].astype(str))
     sessions = sorted(option_days & spot_days)
-    if len(sessions) < 20:
+    if len(sessions) < 30:
         raise RuntimeError(
             f"Only {len(sessions)} common spot+option sessions found in latest 12 expiry files; "
-            "cannot claim a 20-session backtest."
+            "cannot claim a 30-session backtest."
         )
-    sessions = sessions[-20:]
+    sessions = sessions[-30:]
     session_set = set(sessions)
     print(f"Validated window: {sessions[0]} to {sessions[-1]} ({len(sessions)} sessions).")
     spot = spot[spot["trading_day"].isin(session_set)].copy()
@@ -174,7 +174,7 @@ def main():
         for row in obj["spot_candles"]:
             seen.add(datetime.fromtimestamp(row[0], IST).date().isoformat())
     if len(seen) < 20:
-        raise RuntimeError(f"Only {len(seen)} sessions survived 5-minute conversion; expected 20.")
+        raise RuntimeError(f"Only {len(seen)} sessions survived 5-minute conversion; expected 30.")
     print(f"SUCCESS: {len(seen)} unique sessions, {outputs} expiry batches, 5-minute OHLCV+OI.")
     print("OI aggregation rule: last observed OI per 5-minute candle; volume summed.")
 
