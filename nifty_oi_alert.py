@@ -202,7 +202,7 @@ def login_with_code(code: str) -> bool:
                 rj = {}
             if rj.get("s") == "ok" and rj.get("access_token"):
                 tg("FYERS refresh-token test PASSED. Save the refresh token below "
-                   "as the GitHub Actions secret FYERS_REFRESH_TOKEN:\\n" + new_refresh)
+                   "as the GitHub Actions secret FYERS_REFRESH_TOKEN:\n" + new_refresh)
                 print("FYERS refresh-token test PASSED; token sent to configured Telegram chat.")
             else:
                 tg("FYERS login and direct access token succeeded, but the refresh-token "
@@ -290,7 +290,7 @@ def get_access_token() -> str:
     if j.get("s") != "ok" or not j.get("access_token"):
         msg = (f"token refresh failed (HTTP {r.status_code}, "
                f"FYERS code {j.get('code', 'unknown')}): "
-               f"{j.get('message') or 'authentication rejected'}\\n"
+               f"{j.get('message') or 'authentication rejected'}\n"
                f"SAFE DIAGNOSTICS\n{refresh_token_diagnostics()}")
         raise RuntimeError(msg)
 def get_access_token() -> str:
@@ -336,8 +336,8 @@ def get_access_token() -> str:
     if j.get("s") != "ok" or not j.get("access_token"):
         msg = (f"token refresh failed (HTTP {r.status_code}, "
                f"FYERS code {j.get('code', 'unknown')}): "
-               f"{j.get('message') or 'authentication rejected'}\\n"
-               f"SAFE DIAGNOSTICS\\n{refresh_token_diagnostics()}")
+               f"{j.get('message') or 'authentication rejected'}\n"
+               f"SAFE DIAGNOSTICS\n{refresh_token_diagnostics()}")
         raise RuntimeError(msg)
     return j["access_token"]
 
@@ -540,9 +540,9 @@ def main() -> None:
             save_snapshot(chain_data, snap)
             if not first_snapshot_notice:
                 tg(
-                    "NIFTY OI MONITORING ACTIVE\\n"
-                    f"FYERS option chain fetched successfully at {now_dt.strftime('%H:%M:%S IST')}\\n"
-                    f"Spot {snap['spot']:,.1f} | Expiry {snap['expiry']}\\n"
+                    "NIFTY OI MONITORING ACTIVE\n"
+                    f"FYERS option chain fetched successfully at {now_dt.strftime('%H:%M:%S IST')}\n"
+                    f"Spot {snap['spot']:,.1f} | Expiry {snap['expiry']}\n"
                     f"Strikes loaded: {len(snap['strikes'])} | CE OI {snap['ce_total']:,} | PE OI {snap['pe_total']:,}"
                 )
                 first_snapshot_notice = True
