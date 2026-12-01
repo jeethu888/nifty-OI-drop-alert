@@ -32,8 +32,9 @@ on:
         required: false
         default: ""
   schedule:
-    # Midday continuation: 12:10 IST (06:40 UTC). Morning monitoring
-    # is started by the Google FYERS login callback.
+    # Morning monitor: 09:10 IST (03:40 UTC), before the 09:15 market open.
+    - cron: "40 3 * * 1-5"
+    # Midday continuation: 12:10 IST (06:40 UTC).
     - cron: "40 6 * * 1-5"
 
 jobs:
