@@ -524,6 +524,7 @@ def main() -> None:
     tg("NIFTY OI alert started (FYERS)")
     started = time.time()
     warned = False
+    first_snapshot_notice = False
     while True:
         if MAX_RUN_MIN and time.time() - started > MAX_RUN_MIN * 60:
             break
@@ -537,6 +538,14 @@ def main() -> None:
             chain_data = fetch_chain()
             snap = build_snapshot(chain_data)
             save_snapshot(chain_data, snap)
+            if not first_snapshot_notice:
+                tg(
+                    "NIFTY OI MONITORING ACTIVE\\n"
+                    f"FYERS option chain fetched successfully at {now_dt.strftime('%H:%M:%S IST')}\\n"
+                    f"Spot {snap['spot']:,.1f} | Expiry {snap['expiry']}\\n"
+                    f"Strikes loaded: {len(snap['strikes'])} | CE OI {snap['ce_total']:,} | PE OI {snap['pe_total']:,}"
+                )
+                first_snapshot_notice = True
             print("ok: saved 5-minute FYERS OI snapshot", now_dt.strftime("%H:%M:%S"),
                   "spot", snap["spot"], flush=True)
             now = time.time()
